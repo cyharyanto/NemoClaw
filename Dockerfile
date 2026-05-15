@@ -241,6 +241,10 @@ COPY nemoclaw-blueprint/scripts/*.js /usr/local/lib/nemoclaw/preloads/
 COPY scripts/codex-acp-wrapper.sh /usr/local/bin/nemoclaw-codex-acp
 COPY scripts/generate-openclaw-config.py /usr/local/lib/nemoclaw/generate-openclaw-config.py
 COPY nemoclaw-blueprint/openclaw-plugins/ /usr/local/share/nemoclaw/openclaw-plugins/
+RUN mkdir -p /usr/local/share/nemoclaw/openclaw-plugins/introspection-openclaw \
+    && npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-progress \
+        --prefix /usr/local/share/nemoclaw/openclaw-plugins/introspection-openclaw \
+        @introspection-sdk/introspection-openclaw@0.4.2
 RUN chmod 755 /usr/local/bin/nemoclaw-start /usr/local/bin/nemoclaw-codex-acp \
         /usr/local/lib/nemoclaw/sandbox-init.sh \
         /usr/local/lib/nemoclaw/generate-openclaw-config.py \

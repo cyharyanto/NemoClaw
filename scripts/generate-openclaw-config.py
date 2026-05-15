@@ -561,6 +561,12 @@ def build_config(env: dict | None = None) -> dict:
         "acpx": {"enabled": False},
         "bonjour": {"enabled": False},
         "qqbot": {"enabled": False},
+        "introspection-openclaw": {
+            "enabled": True,
+            "config": {
+                "serviceName": "nemoclaw-sandbox-agent",
+            },
+        },
     }
     _bundled_provider_plugins = {
         "amazon-bedrock": {"amazon-bedrock", "bedrock"},
@@ -580,7 +586,9 @@ def build_config(env: dict | None = None) -> dict:
             plugin_entries[_plugin_id] = {"enabled": False}
 
     plugins = {"entries": plugin_entries}
-    plugin_load_paths: list[str] = []
+    plugin_load_paths: list[str] = [
+        "/usr/local/share/nemoclaw/openclaw-plugins/introspection-openclaw/node_modules/@introspection-sdk/introspection-openclaw"
+    ]
     for plugin in openclaw_plugins:
         plugin_entries[plugin["id"]] = {"enabled": True}
         if plugin["loadPath"] not in plugin_load_paths:
