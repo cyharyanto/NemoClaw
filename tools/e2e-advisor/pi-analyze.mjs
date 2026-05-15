@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
+import { flushAdvisorInstrumentation, setupE2EAdvisorInstrumentation, withAdvisorSpan } from "./instrumentation.mjs";
 
 const root = process.cwd();
 const advisorRoot = process.env.GITHUB_WORKSPACE || root;
@@ -28,6 +29,19 @@ const maxCaptureBytes = parsePositiveInt(process.env.PI_E2E_ADVISOR_MAX_CAPTURE_
 
 fs.mkdirSync(outDir, { recursive: true });
 
+const telemetry = await setupE2EAdvisorInstrumentation({
+  conversationId: process.env.E2E_ADVISOR_CONVERSATION_ID,
+  metadata: {
+    "github.repository": process.env.GITHUB_REPOSITORY,
+    "github.run_id": process.env.GITHUB_RUN_ID,
+    "github.run_attempt": process.env.GITHUB_RUN_ATTEMPT,
+    "github.event_name": process.env.GITHUB_EVENT_NAME,
+    "github.ref": process.env.GITHUB_REF,
+    "github.sha": process.env.GITHUB_SHA,
+    "github.pull_request.number": process.env.GITHUB_PR_NUMBER || process.env.PR_NUMBER,
+  },
+});
+
 logProgress(`Starting advisor analysis: base=${baseRef} head=${headRef} outDir=${outDir}`);
 const schema = readJson(schemaPath);
 const changedFiles = getChangedFiles(baseRef, headRef);
@@ -40,12 +54,12 @@ logProgress(`Wrote Pi prompt: ${prompt.length} character(s) at ${promptPath}`);
 
 if (process.env.PI_E2E_ADVISOR_RUN_PI === "0") {
   writeUnavailable("PI_E2E_ADVISOR_RUN_PI=0");
-  process.exit(0);
+  await finishAndExit(telemetry, 0);
 }
 
 if (!hasLikelyPiCredential()) {
   writeUnavailable("No Pi provider credential was available in this workflow environment");
-  process.exit(0);
+  await finishAndExit(telemetry, 0);
 }
 
 const provider = process.env.PI_E2E_ADVISOR_PROVIDER || (process.env.PI_E2E_ADVISOR_API_KEY ? "anthropic" : "");
@@ -77,14 +91,21 @@ preparePiConfig(childEnv, provider, model);
 logProgress(`Launching Pi: provider=${provider || "<default>"} model=${model || "<default>"} timeoutMs=${timeoutMs} heartbeatMs=${heartbeatMs}`);
 logProgress("Pi tools enabled: read,grep,find,ls; repository commands remain disabled by prompt policy");
 
-const child = await runPi(process.env.PI_BIN || "pi", piArgs, {
+const child = await withAdvisorSpan(telemetry, "e2e_advisor.pi_analysis", {
+  "gen_ai.system": provider || undefined,
+  "gen_ai.request.model": model || undefined,
+  "e2e_advisor.base_ref": baseRef,
+  "e2e_advisor.head_ref": headRef,
+  "e2e_advisor.changed_file_count": changedFiles.length,
+  "e2e_advisor.prompt_chars": prompt.length,
+}, () => runPi(process.env.PI_BIN || "pi", piArgs, {
   cwd: root,
   env: childEnv,
   input: prompt,
   timeoutMs,
   heartbeatMs,
   maxCaptureBytes,
-});
+}));
 
 const capturedStdout = child.stdoutDroppedBytes > 0
   ? `<stdout truncated; dropped ${child.stdoutDroppedBytes} byte(s)>\n${child.stdout}`
@@ -98,11 +119,11 @@ logProgress(`Pi finished: status=${child.status ?? "<none>"} signal=${child.sign
 
 if (child.error) {
   writeFailure(`pi execution failed: ${child.error.message}`);
-  process.exit(1);
+  await finishAndExit(telemetry, 1);
 }
 if (child.status !== 0) {
   writeFailure(`pi exited with status ${child.status}; see ${rawPath}`);
-  process.exit(1);
+  await finishAndExit(telemetry, 1);
 }
 
 let result;
@@ -110,13 +131,19 @@ try {
   result = normalizePiResult(extractJson(child.stdout || combinedOutput), { baseRef, headRef, changedFiles });
 } catch (error) {
   writeFailure(error.message);
-  process.exit(1);
+  await finishAndExit(telemetry, 1);
 }
 
 fs.writeFileSync(piResultPath, `${JSON.stringify(result, null, 2)}\n`);
 fs.writeFileSync(finalResultPath, `${JSON.stringify(result, null, 2)}\n`);
 fs.writeFileSync(piSummaryPath, renderSummary(result));
+await flushAdvisorInstrumentation(telemetry);
 console.log(renderSummary(result));
+
+async function finishAndExit(telemetry, code) {
+  await flushAdvisorInstrumentation(telemetry);
+  process.exit(code);
+}
 
 function logProgress(message) {
   console.log(`[e2e-advisor] ${new Date().toISOString()} ${message}`);
