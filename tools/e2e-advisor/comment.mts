@@ -27,6 +27,8 @@ type AdvisorResult = {
 type DispatchResult = {
   status?: string;
   jobs?: string[];
+  ignoredJobs?: string[];
+  recommendedJobs?: string[];
   workflow?: string;
   targetRef?: string;
   reason?: string;
@@ -180,6 +182,16 @@ function renderAutoDispatch(dispatch: DispatchResult | undefined): string {
   }
   if (dispatch.status === "failed") {
     return `\n\n**Auto-dispatch:** failed — ${dispatch.reason || "unknown error"}`;
+  }
+  if (dispatch.status === "skipped") {
+    const reason = dispatch.reason || "unknown reason";
+    const ignored = Array.isArray(dispatch.ignoredJobs) && dispatch.ignoredJobs.length > 0
+      ? ` Ignored recommendations: ${dispatch.ignoredJobs.map((job) => `\`${job}\``).join(", ")}.`
+      : "";
+    return `\n\n**Auto-dispatch:** skipped — ${reason}.${ignored}`;
+  }
+  if (dispatch.status === "ready") {
+    return "\n\n**Auto-dispatch:** ready but not dispatched";
   }
   return "";
 }
