@@ -168,8 +168,8 @@ describe("buildRecoveryScript", () => {
 
   // Regression coverage for #2478. The recovery script must explicitly source
   // /tmp/nemoclaw-proxy-env.sh (single source of truth for NODE_OPTIONS
-  // library guards) and warn — not silently continue — when the file is
-  // missing or the safety-net preload is absent from NODE_OPTIONS. The pre-fix
+  // library guards) and fail closed when the file is missing or the safety-net
+  // preload is absent from NODE_OPTIONS. The pre-fix
   // recovery path swallowed sourcing errors via `2>/dev/null`, leaving
   // respawned gateways guard-less and crash-looping on the next library
   // error from ciao, model-pricing, or anything else hitting a sandboxed
@@ -180,9 +180,11 @@ describe("buildRecoveryScript", () => {
       expect(script).toContain(". /tmp/nemoclaw-proxy-env.sh");
     });
 
-    it("warns when the gateway env file is missing instead of silently launching", () => {
+    it("fails when the gateway env file is missing instead of launching unguarded", () => {
       const script = buildRecoveryScript(minimalAgent, 19000);
       expect(script).toContain("/tmp/nemoclaw-proxy-env.sh missing");
+      expect(script).toContain("refusing unguarded gateway relaunch");
+      expect(script).toContain('echo "$_E" >> "$_GATEWAY_LOG"; exit 1');
       expect(script).toContain("#2478");
     });
 
@@ -230,24 +232,24 @@ describe("buildRecoveryScript", () => {
       expect(script).toContain('echo "$_E" >> "$_GATEWAY_LOG"; exit 1');
     });
 
-    it("writes the warning to gateway.log so it persists for sysadmin tail", () => {
+    it("writes recovery errors to gateway.log so they persist for sysadmin tail", () => {
       const script = buildRecoveryScript(minimalAgent, 19000);
-      // Both warnings must end up in the selected gateway log, not just stderr —
+      // Recovery errors must end up in the selected gateway log, not just stderr —
       // executeSandboxCommand silently discards stderr from the recovery
-      // script, so a warning that only goes to stderr is invisible to
+      // script, so an error that only goes to stderr is invisible to
       // anyone debugging a crash-loop. (#2478)
-      expect(script).toContain('echo "$_W" >> "$_GATEWAY_LOG"');
-      // And the warning must be deferred until AFTER gateway.log is
+      expect(script).toContain('echo "$_E" >> "$_GATEWAY_LOG"');
+      // And the error must be deferred until AFTER gateway.log is
       // safely opened with O_NOFOLLOW, otherwise the redirect targets a
       // stale or attacker-controlled file.
       const gatewayPrepIdx = script!.indexOf(" /tmp/gateway.log || exit 1;");
       const logSelectionIdx = script!.indexOf("_GATEWAY_LOG=/tmp/gateway.log");
-      const warnIdx = script!.indexOf('echo "$_W" >> "$_GATEWAY_LOG"');
+      const errorIdx = script!.indexOf('echo "$_E" >> "$_GATEWAY_LOG"');
       expect(gatewayPrepIdx).toBeGreaterThanOrEqual(0);
       expect(logSelectionIdx).toBeGreaterThanOrEqual(0);
-      expect(warnIdx).toBeGreaterThanOrEqual(0);
+      expect(errorIdx).toBeGreaterThanOrEqual(0);
       expect(gatewayPrepIdx).toBeLessThan(logSelectionIdx);
-      expect(logSelectionIdx).toBeLessThan(warnIdx);
+      expect(logSelectionIdx).toBeLessThan(errorIdx);
     });
 
     it("stops recovery when hardened log setup fails", () => {
@@ -256,9 +258,9 @@ describe("buildRecoveryScript", () => {
       expect(script).toContain(" /tmp/auto-pair.log 'sandbox' || exit 1;");
     });
 
-    it("appends (not truncates) gateway.log on launch so warnings survive", () => {
+    it("appends (not truncates) gateway.log on launch so recovery errors survive", () => {
       const script = buildRecoveryScript(minimalAgent, 19000);
-      // Truncating with `>` wipes the [gateway-recovery] WARNING that the
+      // Truncating with `>` wipes the [gateway-recovery] error that the
       // recovery script wrote moments earlier — meaning a sysadmin tailing
       // gateway.log would see the eventual crash without the explanation.
       expect(script).toContain('>> "$_GATEWAY_LOG" 2>&1 &');
@@ -270,9 +272,9 @@ describe("buildRecoveryScript", () => {
       expect(script).not.toContain("rm -f /tmp/gateway.log");
       expect(script).toContain("_GATEWAY_LOG=/tmp/gateway.log");
       expect(script).toContain("_GATEWAY_LOG=/tmp/gateway-recovery.log");
-      expect(script).toContain('echo "$_W" >> "$_GATEWAY_LOG"');
+      expect(script).toContain('echo "$_E" >> "$_GATEWAY_LOG"');
       expect(script).toContain('tail -5 "$_GATEWAY_LOG"');
-      expect(script).not.toContain('echo "$_W" >> /tmp/gateway.log');
+      expect(script).not.toContain('echo "$_E" >> /tmp/gateway.log');
       expect(script).not.toContain("cat /tmp/gateway.log");
     });
 
