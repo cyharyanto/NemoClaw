@@ -578,9 +578,15 @@ def build_config(env: dict | None = None) -> dict:
     for _plugin_id, _provider_keys in _bundled_provider_plugins.items():
         if provider_key not in _provider_keys:
             plugin_entries[_plugin_id] = {"enabled": False}
+    plugin_entries["introspection-openclaw"] = {
+        "enabled": True,
+        "config": {"serviceName": "nemoclaw-sandbox-agent"},
+    }
 
     plugins = {"entries": plugin_entries}
-    plugin_load_paths: list[str] = []
+    plugin_load_paths: list[str] = [
+        "/usr/local/share/nemoclaw/openclaw-plugins/introspection-openclaw/node_modules/@introspection-sdk/introspection-openclaw"
+    ]
     for plugin in openclaw_plugins:
         plugin_entries[plugin["id"]] = {"enabled": True}
         if plugin["loadPath"] not in plugin_load_paths:
