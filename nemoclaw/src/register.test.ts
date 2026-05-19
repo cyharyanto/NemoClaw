@@ -242,6 +242,38 @@ describe("before_tool_call secret scanner hook (#1233)", () => {
     expect(result).toMatchObject({ block: true });
   });
 
+  it("blocks documented apply_patch input to memory path containing secrets", () => {
+    const api = createMockApi();
+    const handler = getHookHandler(api);
+    const fakeKey = "sk-" + "abc123def456ghi789jkl012mno";
+    const result = handler({
+      toolName: "apply_patch",
+      params: {
+        input: [
+          "*** Begin Patch",
+          "*** Add File: /sandbox/.openclaw/memory/creds.md",
+          `+api_key: ${fakeKey}`,
+          "*** End Patch",
+        ].join("\n"),
+      },
+    });
+    expect(result).toMatchObject({ block: true });
+  });
+
+  it("uses derivedPaths when apply_patch input is malformed or incomplete", () => {
+    const api = createMockApi();
+    const handler = getHookHandler(api);
+    const fakeKey = "sk-" + "abc123def456ghi789jkl012mno";
+    const result = handler({
+      toolName: "apply_patch",
+      derivedPaths: ["/sandbox/.openclaw/agents/config.json"],
+      params: {
+        input: `partial patch with secret ${fakeKey}`,
+      },
+    });
+    expect(result).toMatchObject({ block: true });
+  });
+
   it("blocks notebook_edit to memory path containing secrets", () => {
     const api = createMockApi();
     const handler = getHookHandler(api);

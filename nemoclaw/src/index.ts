@@ -43,6 +43,21 @@ function readStringProperty(
   return typeof property === "string" ? property : undefined;
 }
 
+function readStringArrayProperty(
+  value: PluginValue | object | null | undefined,
+  key: string,
+): string[] | undefined {
+  if (!isToolParams(value)) {
+    return undefined;
+  }
+  const property = value[key];
+  if (!Array.isArray(property)) {
+    return undefined;
+  }
+  const strings = property.filter((entry): entry is string => typeof entry === "string");
+  return strings.length > 0 ? strings : undefined;
+}
+
 function readBeforeToolCallEvent(
   value: PluginValue | object | null | undefined,
 ): Partial<BeforeToolCallEvent> | undefined {
@@ -53,7 +68,51 @@ function readBeforeToolCallEvent(
   return {
     toolName: readStringProperty(value, "toolName"),
     params: isToolParams(params) ? params : undefined,
+    derivedPaths: readStringArrayProperty(value, "derivedPaths"),
   };
+}
+
+function parseApplyPatchPaths(input: string): string[] {
+  const paths: string[] = [];
+  for (const line of input.split("\n")) {
+    const match = line.match(/^\*\*\*\s+(?:Add File|Update File|Delete File|Move to):\s+(.+?)\s*$/);
+    if (match?.[1]) {
+      paths.push(match[1]);
+    }
+  }
+  return paths;
+}
+
+function getToolTargetPaths(event: Partial<BeforeToolCallEvent>, toolName: string): string[] {
+  const params = event.params;
+  if (!params) return [];
+  const paths = new Set<string>();
+  const directPath = params["file_path"] ?? params["path"];
+  if (typeof directPath === "string" && directPath.length > 0) {
+    paths.add(directPath);
+  }
+  for (const derivedPath of event.derivedPaths ?? []) {
+    if (derivedPath.length > 0) {
+      paths.add(derivedPath);
+    }
+  }
+  if (toolName === "apply_patch") {
+    const input = params["input"] ?? params["patch"];
+    if (typeof input === "string") {
+      for (const patchPath of parseApplyPatchPaths(input)) {
+        paths.add(patchPath);
+      }
+    }
+  }
+  return [...paths];
+}
+
+function getToolWriteContent(params: ToolParams, toolName: string): string | undefined {
+  const content =
+    toolName === "apply_patch"
+      ? (params["input"] ?? params["patch"])
+      : (params["content"] ?? params["new_string"] ?? params["patch"]);
+  return typeof content === "string" && content.length > 0 ? content : undefined;
 }
 
 // Resolve live inference config from OpenShell as a fallback when the
@@ -173,6 +232,7 @@ export interface PluginService {
 export interface BeforeToolCallEvent {
   toolName: string;
   params: ToolParams;
+  derivedPaths?: string[];
   runId?: string;
   toolCallId?: string;
 }
@@ -395,22 +455,25 @@ export default function register(api: OpenClawPluginApi): void {
         const toolName = event.toolName.toLowerCase();
         if (!WRITE_TOOL_NAMES.has(toolName)) return undefined;
 
-        const rawPath = event.params["file_path"] ?? event.params["path"];
-        if (typeof rawPath !== "string" || rawPath.length === 0) return undefined;
+        const targetPaths = getToolTargetPaths(event, toolName);
+        if (targetPaths.length === 0) return undefined;
         // Resolve symlinks and traversal before checking — prevents bypasses like
         // /sandbox/project/../../.openclaw/memory/secrets.md
-        const filePath = api.resolvePath(rawPath);
-        if (!isMemoryPath(filePath)) return undefined;
+        const memoryPaths = targetPaths
+          .map((targetPath) => api.resolvePath(targetPath))
+          .filter(isMemoryPath);
+        if (memoryPaths.length === 0) return undefined;
 
-        const content =
-          event.params["content"] ?? event.params["new_string"] ?? event.params["patch"];
-        if (typeof content !== "string" || content.length === 0) return undefined;
+        const content = getToolWriteContent(event.params, toolName);
+        if (!content) return undefined;
 
         const matches = scanForSecrets(content);
         if (matches.length === 0) return undefined;
 
         const summary = matches.map((m) => `  - ${m.pattern} (${m.redacted})`).join("\n");
-        api.logger.warn(`[SECURITY] Blocked memory write to ${filePath} — secrets detected`);
+        api.logger.warn(
+          `[SECURITY] Blocked memory write to ${memoryPaths.join(", ")} — secrets detected`,
+        );
 
         return {
           block: true,
