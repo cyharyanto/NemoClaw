@@ -19,11 +19,12 @@ import {
   describeOnboardProvider,
   loadOnboardConfig,
 } from "./onboard/config.js";
+import { registerIntrospection } from "./instrumentation.js";
 import { registerRuntimeContext } from "./runtime-context.js";
 import { scanForSecrets, isMemoryPath } from "./security/secret-scanner.js";
 
 type PluginScalar = string | number | boolean | null | undefined;
-type PluginValue = PluginScalar | PluginRecord | PluginValue[];
+export type PluginValue = PluginScalar | PluginRecord | PluginValue[];
 type PluginRecord = { [key: string]: PluginValue };
 
 function isToolParams(value: PluginValue | object | null | undefined): value is ToolParams {
@@ -337,6 +338,8 @@ export function getPluginConfig(api: OpenClawPluginApi): NemoClawConfig {
 const WRITE_TOOL_NAMES = new Set(["write", "edit", "apply_patch", "notebook_edit"]);
 
 export default function register(api: OpenClawPluginApi): void {
+  registerIntrospection(api);
+
   // 1. Register /nemoclaw slash command (chat interface)
   api.registerCommand({
     name: "nemoclaw",

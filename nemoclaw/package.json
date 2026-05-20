@@ -30,6 +30,7 @@
     "clean": "rm -rf dist/"
   },
   "dependencies": {
+    "@introspection-sdk/introspection-openclaw": "^0.4.2",
     "commander": "^13.1.0",
     "execa": "^9.6.1",
     "json5": "^2.2.3",
