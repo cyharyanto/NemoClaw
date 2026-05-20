@@ -340,7 +340,7 @@ describe("registerRuntimeContext", () => {
   });
 
   describe("first call — full context injection", () => {
-    it("returns an object with prependContext", async () => {
+    it("returns an object with prependSystemContext", async () => {
       const { api } = makeMockApi();
       registerRuntimeContext(api, defaultConfig);
       const result = await api._trigger(
@@ -348,10 +348,10 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       );
-      expect(result).toHaveProperty("prependContext");
+      expect(result).toHaveProperty("prependSystemContext");
     });
 
-    it("prependContext opens and closes nemoclaw-runtime tags", async () => {
+    it("prependSystemContext opens and closes nemoclaw-runtime tags", async () => {
       const { api } = makeMockApi();
       registerRuntimeContext(api, defaultConfig);
       const result = (await api._trigger(
@@ -359,10 +359,10 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain("<nemoclaw-runtime>");
-      expect(result.prependContext).toContain("</nemoclaw-runtime>");
+      expect(result.prependSystemContext).toContain("<nemoclaw-runtime>");
+      expect(result.prependSystemContext).toContain("</nemoclaw-runtime>");
     });
 
     it("includes the sandbox name in the context", async () => {
@@ -373,9 +373,9 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain('"openclaw"');
+      expect(result.prependSystemContext).toContain('"openclaw"');
     });
 
     it("includes sandbox phase when available", async () => {
@@ -386,9 +386,9 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain("Running");
+      expect(result.prependSystemContext).toContain("Running");
     });
 
     it("includes Network policy section header", async () => {
@@ -399,9 +399,9 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain("Network policy:");
+      expect(result.prependSystemContext).toContain("Network policy:");
     });
 
     it("includes Filesystem policy section header", async () => {
@@ -412,9 +412,9 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain("Filesystem policy:");
+      expect(result.prependSystemContext).toContain("Filesystem policy:");
     });
 
     it("includes Behavior section with internet access instruction", async () => {
@@ -425,9 +425,9 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain("Do not claim unrestricted host or internet access.");
+      expect(result.prependSystemContext).toContain("Do not claim unrestricted host or internet access.");
     });
   });
 
@@ -450,7 +450,7 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       );
-      expect(result).toHaveProperty("prependContext");
+      expect(result).toHaveProperty("prependSystemContext");
     });
   });
 
@@ -471,10 +471,10 @@ describe("registerRuntimeContext", () => {
       });
 
       const result = (await api._trigger("before_prompt_build", {}, key)) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain("<nemoclaw-runtime-update>");
-      expect(result.prependContext).toContain("Running -> Stopped");
+      expect(result.prependSystemContext).toContain("<nemoclaw-runtime-update>");
+      expect(result.prependSystemContext).toContain("Running -> Stopped");
     });
 
     it("sends update when policy hash changes", async () => {
@@ -491,8 +491,8 @@ describe("registerRuntimeContext", () => {
       });
 
       const result = await api._trigger("before_prompt_build", {}, key);
-      expect(result).toHaveProperty("prependContext");
-      expect((result as { prependContext: string }).prependContext).toContain(
+      expect(result).toHaveProperty("prependSystemContext");
+      expect((result as { prependSystemContext: string }).prependSystemContext).toContain(
         "<nemoclaw-runtime-update>",
       );
     });
@@ -511,10 +511,10 @@ describe("registerRuntimeContext", () => {
       });
 
       const result = (await api._trigger("before_prompt_build", {}, key)) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain("<nemoclaw-runtime-update>");
-      expect(result.prependContext).toContain("NVIDIA API");
+      expect(result.prependSystemContext).toContain("<nemoclaw-runtime-update>");
+      expect(result.prependSystemContext).toContain("NVIDIA API");
     });
   });
 
@@ -531,11 +531,11 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
 
-      expect(result.prependContext).toContain("<nemoclaw-runtime>");
-      expect(result.prependContext).toContain("deny-by-default");
+      expect(result.prependSystemContext).toContain("<nemoclaw-runtime>");
+      expect(result.prependSystemContext).toContain("deny-by-default");
       expect(
         warnMessages.some((m) => m.includes("nemoclaw runtime context injection failed")),
       ).toBe(true);
@@ -553,9 +553,9 @@ describe("registerRuntimeContext", () => {
         {},
         { sessionKey: nextSessionKey() },
       )) as {
-        prependContext: string;
+        prependSystemContext: string;
       };
-      expect(result.prependContext).toContain('"openclaw"');
+      expect(result.prependSystemContext).toContain('"openclaw"');
     });
 
     it("still resolves (does not throw) when openshell is unavailable", async () => {
@@ -573,7 +573,7 @@ describe("registerRuntimeContext", () => {
         { sessionKey: nextSessionKey() },
       );
       // Null fingerprint fields are handled gracefully — context is still injected
-      expect(result).toHaveProperty("prependContext");
+      expect(result).toHaveProperty("prependSystemContext");
     });
   });
 
@@ -587,7 +587,7 @@ describe("registerRuntimeContext", () => {
       const first = await api._trigger("before_prompt_build", {}, { sessionKey });
       const second = await api._trigger("before_prompt_build", {}, { sessionKey });
 
-      expect(first).toHaveProperty("prependContext");
+      expect(first).toHaveProperty("prependSystemContext");
       expect(second).toBeUndefined();
     });
 
@@ -599,8 +599,8 @@ describe("registerRuntimeContext", () => {
       const second = await api._trigger("before_prompt_build", {}, {});
 
       // Without a session key caching is disabled — both calls must inject context.
-      expect(first).toHaveProperty("prependContext");
-      expect(second).toHaveProperty("prependContext");
+      expect(first).toHaveProperty("prependSystemContext");
+      expect(second).toHaveProperty("prependSystemContext");
     });
 
     it("treats null hookContext as missing session key", async () => {
@@ -617,7 +617,7 @@ describe("registerRuntimeContext", () => {
       registerRuntimeContext(api, cfg);
 
       const result = await api._trigger("before_prompt_build", {}, null);
-      expect(result).toHaveProperty("prependContext");
+      expect(result).toHaveProperty("prependSystemContext");
     });
   });
 });

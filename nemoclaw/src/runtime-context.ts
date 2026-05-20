@@ -483,12 +483,12 @@ export function registerRuntimeContext(api: OpenClawPluginApi, pluginConfig: Nem
         return undefined;
       }
       return {
-        prependContext,
+        prependSystemContext: prependContext,
       };
     } catch (err) {
       api.logger.warn(`nemoclaw runtime context injection failed: ${String(err)}`);
       return {
-        prependContext: [
+        prependSystemContext: [
           "<nemoclaw-runtime>",
           `You are running inside OpenShell sandbox "${activeSandbox}" via NemoClaw.`,
           "Treat network access as deny-by-default and report proxy 403 responses as policy blocks.",
