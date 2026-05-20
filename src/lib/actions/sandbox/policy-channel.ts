@@ -263,6 +263,20 @@ function bridgeProviderName(sandboxName: string, channelName: string, envKey: st
   return `${sandboxName}-${channelName}-bridge`;
 }
 
+function validateChannelTokenFormat(
+  channel: ReturnType<typeof getChannelDef>,
+  envKey: string,
+  token: string,
+): void {
+  if (!channel) return;
+  const isPrimary = envKey === channel.envKey;
+  const format = isPrimary ? channel.tokenFormat : channel.appTokenFormat;
+  if (!format || format.test(token)) return;
+  const hint = isPrimary ? channel.tokenFormatHint : channel.appTokenFormatHint;
+  console.error(`  Invalid ${envKey} format. ${hint || "Check the token and try again."}`);
+  process.exit(1);
+}
+
 // Push channel tokens to the OpenShell gateway and add the channel to the
 // sandbox registry's messagingChannels list. Done eagerly at `channels
 // add` time (not deferred to rebuild) because the host-side credential
@@ -424,6 +438,7 @@ export async function addSandboxChannel(sandboxName: string, args: string[] = []
     const label = isPrimary ? channel.label : channel.appTokenLabel;
     const existing = getCredential(envKey);
     if (existing) {
+      validateChannelTokenFormat(channel, envKey, existing);
       acquired[envKey] = existing;
       continue;
     }
@@ -441,6 +456,7 @@ export async function addSandboxChannel(sandboxName: string, args: string[] = []
       console.error(`  Aborted — no value entered for ${envKey}.`);
       process.exit(1);
     }
+    validateChannelTokenFormat(channel, envKey, token);
     acquired[envKey] = token;
   }
 

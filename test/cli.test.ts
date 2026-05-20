@@ -1713,6 +1713,22 @@ describe("CLI dispatch", () => {
     expect(start.out).toContain("Channel 'telegram' is already enabled for 'alpha'. Nothing to do.");
   });
 
+  it("validates staged Slack token formats before channel add reaches the gateway", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "nemoclaw-cli-channels-slack-token-"));
+    writeSandboxRegistry(home);
+
+    const result = runWithEnv("alpha channels add slack", {
+      HOME: home,
+      NEMOCLAW_NON_INTERACTIVE: "1",
+      SLACK_BOT_TOKEN: "xoxp-wrong-token-kind",
+      SLACK_APP_TOKEN: "xapp-valid-shape",
+    });
+
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("Invalid SLACK_BOT_TOKEN format");
+    expect(result.out).toContain("xoxb-");
+  });
+
   it("adds host aliases with a sandbox json patch", () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "nemoclaw-cli-hosts-add-"));
     const localBin = path.join(home, "bin");
